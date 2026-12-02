@@ -240,3 +240,17 @@ polls `/history`, downloads images from `/view`, and writes them under local
 - Keep remote operation review, immediate run metadata, attached logs, and
   manual stop hints explicit.
 - Keep token-shaped values and private configuration out of logs and commits.
+
+## Agent skills
+
+### Issue tracker
+
+For issues and specs, use GitHub Issues in `Xenoxenox/modal-comfyui`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+For issue state transitions, use the five default role labels. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+For domain terms and architectural decisions, use the single-context layout in `docs/agents/domain.md`.
