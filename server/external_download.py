@@ -249,12 +249,17 @@ def cache_external_model(url: str, target: Path, workspace: Path, *, force: bool
     for attempt in range(2):
         version = source.sha256 or source.etag
         can_resume = source.ranges and source.size is not None and version is not None
-        resume_state = [identity, source.size, version]
-        if not can_resume or _read_state(resume_path) != resume_state or not control.is_file() or not staged.is_file():
+        connections = 4 if source.ranges and source.size is not None and source.size >= _LARGE_FILE else 1
+        resume_state = [identity, source.size, version, connections]
+        partial = _receipt(staged, identity)
+        # A single stream writes a contiguous prefix that aria2 can resume without a control file.
+        has_progress = partial is not None and (
+            control.is_file() or (connections == 1 and source.size is not None and partial[1] < source.size)
+        )
+        if not can_resume or _read_state(resume_path) != resume_state or not has_progress:
             discard_partial()
         if can_resume:
             _write_state(resume_path, resume_state)
-        connections = 4 if source.ranges and source.size is not None and source.size >= _LARGE_FILE else 1
         status = _transfer(source, staged, connections, resume=can_resume)
         if status == 8 and (can_resume or connections > 1):
             discard_partial()

@@ -168,7 +168,8 @@ def test_prepare_replaces_truncated_external_cache(tmp_path, prepare_models, del
     assert delivery.transfers == [None]
 
 
-def test_prepare_resumes_without_replacing_manifest_on_failure(tmp_path, prepare_models, delivery) -> None:
+@pytest.mark.parametrize("remove_control_file", [False, True])
+def test_prepare_resumes_without_replacing_manifest_on_failure(tmp_path, prepare_models, delivery, remove_control_file) -> None:
     manifest = tmp_path / "manifest.json"
     manifest.write_text('[{"source": "last-success"}]', encoding="utf-8")
     _set_external_config(tmp_path, delivery.url + "/model")
@@ -177,11 +178,19 @@ def test_prepare_resumes_without_replacing_manifest_on_failure(tmp_path, prepare
         prepare_models()
     assert json.loads(manifest.read_text()) == [{"source": "last-success"}]
     assert not (tmp_path / "cache" / "weight.safetensors").exists()
+    staging_files = list((tmp_path / "cache").rglob("weight.part*"))
+    before_retry = {path.name: path.stat().st_size for path in staging_files}
+    if remove_control_file:
+        for path in staging_files:
+            if path.suffix == ".aria2":
+                path.unlink()
 
     delivery.cut = False
     delivery.transfers.clear()
     result = prepare_models()
-    assert any(r and re.match(r"bytes=[1-9]\d*-", r) for r in delivery.transfers)
+    assert any(r and re.match(r"bytes=[1-9]\d*-", r) for r in delivery.transfers), (
+        before_retry, delivery.transfers
+    )
     assert Path(result["links"][0]["target_path"]).read_bytes() == delivery.payload
     assert json.loads(manifest.read_text()) == result["links"]
 
