@@ -6,10 +6,12 @@ import hashlib
 import json
 import re
 import shutil
+import socket
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+from time import sleep
 from types import ModuleType, SimpleNamespace
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -77,7 +79,7 @@ def delivery():
     if shutil.which("aria2c") is None:
         pytest.skip("aria2c is required for external download integration tests")
     state = SimpleNamespace(
-        payload=b"complete model" * (200 * 1024), ranges=True, cut=False, bad_digest=False,
+        payload=b"complete model" * (512 * 1024), ranges=True, cut=False, bad_digest=False,
         rejected=False, expired=False, resolutions=0, transfers=[], requests=[],
     )
 
@@ -117,12 +119,17 @@ def delivery():
             self.send_header("Repr-Digest", f"sha-256=:{base64.b64encode(digest).decode()}:")
             self.send_header("ETag", '"stable"')
             self.end_headers()
+            interrupted = state.cut and request_range != "bytes=0-0"
             if request_range != "bytes=0-0":
                 state.transfers.append(request_range)
-                if state.cut:
-                    end = min(end, 1536 * 1024 - 1)
             try:
+                if interrupted:
+                    end = min(end, 4 * 1024**2 - 1)
                 self.wfile.write(state.payload[start:end + 1])
+                if interrupted and end >= start:
+                    # Give aria2's one-second checkpoint a chance to record the bytes.
+                    sleep(1.25)
+                    self.connection.shutdown(socket.SHUT_WR)
             except (BrokenPipeError, ConnectionResetError):
                 pass
 
