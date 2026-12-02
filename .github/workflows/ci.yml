@@ -74,6 +74,10 @@ jobs:
           version: "0.11.14"
           enable-cache: true
 
+      - name: Install external downloader for integration tests
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y aria2
+
       - name: Run clean first-install acceptance
         shell: bash
         run: python scripts/test_first_install.py --clean

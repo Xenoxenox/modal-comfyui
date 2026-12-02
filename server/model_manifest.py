@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 from server.comfy_runtime import CACHE_MOUNT
@@ -30,7 +31,24 @@ def write_model_link_manifest(
     manifest_path: Path,
     items: list[dict[str, str]],
 ) -> None:
-    manifest_path.write_text(json.dumps(items, indent=2), encoding="utf-8")
+    """Atomically publish completed model links to the Volume manifest.
+
+    Args:
+        manifest_path: Final manifest file.
+        items: Completed entries to publish as JSON.
+
+    Raises:
+        OSError: The manifest could not be written or replaced.
+    """
+    pending = None
+    try:
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=manifest_path.parent, delete=False) as file:
+            pending = Path(file.name)
+            json.dump(items, file, indent=2)
+        pending.replace(manifest_path)
+    finally:
+        if pending is not None:
+            pending.unlink(missing_ok=True)
 
 
 def sync_prepared_model_links(manifest_path: Path) -> dict[str, Any]:

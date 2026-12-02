@@ -6,7 +6,7 @@
 # source types:
 #   "huggingface"          — single file from HF repo (hf_hub_download)
 #   "huggingface_snapshot" — full repo clone (snapshot_download)
-#   "external"             — direct URL download (wget), supports CivitAI
+#   "external"             — verified direct URL download (aria2c), supports CivitAI
 #   "local"                — already uploaded into comfy-cache by the TUI
 #
 # model_dir is relative to /root/comfy/ComfyUI/models/
