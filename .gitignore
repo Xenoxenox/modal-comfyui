@@ -8,6 +8,9 @@ Thumbs.db
 .env
 .env.*
 
+# Secrets
+.deploy-key/
+
 # Python-generated files
 __pycache__/
 *.py[oc]
@@ -57,4 +60,5 @@ output/
 # Reference files
 .ref/
 
+# Personal config
 config.toml
