@@ -49,7 +49,6 @@ modal_serve.log
 # Claude hook error relay
 .claude/_last_error.txt
 
-
 # Local troubleshooting helpers
 scripts/report_workflow_issue.py
 scripts/run_and_report.py
