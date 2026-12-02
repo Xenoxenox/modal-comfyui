@@ -477,7 +477,11 @@ def prepare(dry_run: bool = False, force: bool = False) -> None:
     },
     timeout=10 * 60,
 )
-def run_headless_inference(workflow_json: dict, session_id: str) -> dict[str, Any]:
+def run_headless_inference(
+    workflow_json: dict,
+    session_id: str,
+    input_files: dict[str, str] | None = None,
+) -> dict[str, Any]:
     from server.generate import run_generate
 
-    return run_generate(workflow_json, session_id)
+    return run_generate(workflow_json, session_id, input_files)
