@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -188,30 +187,38 @@ def download_external_model(
     model_dir: str,
     force: bool = False,
 ) -> dict[str, str]:
-    import os
+    """Cache an external weight and link it into ComfyUI's model directory.
 
-    cache_dir = CACHE_MOUNT
-    Path(cache_dir).mkdir(parents=True, exist_ok=True)
+    Args:
+        url: External model endpoint.
+        filename: Configured cache and symlink filename.
+        model_dir: ComfyUI model directory.
+        force: Refresh the weight before replacing a verified cache file.
 
-    cached_path = Path(cache_dir) / filename
-    cached_path.parent.mkdir(parents=True, exist_ok=True)
-    if force or not cached_path.exists():
-        print(f"START external {filename} from {url}", flush=True)
-        civitai_token = os.environ.get("CIVITAI_API_KEY")
-        # CivitAI: append token as query param (official method per docs)
-        if civitai_token and "civitai" in url:
-            separator = "&" if "?" in url else "?"
-            download_url = f"{url}{separator}token={civitai_token}"
-        else:
-            download_url = url
-        cmd = ["wget", "--content-disposition", "-O", str(cached_path), download_url]
-        subprocess.run(cmd, check=True)
-    else:
-        print(f"SKIP external cached {cached_path}", flush=True)
+    Returns:
+        The manifest entry for the completed weight.
 
-    target_path = Path(model_dir) / filename
-    link_cached_path(cached_path, target_path)
-    print(f"DONE external {filename} -> {target_path}", flush=True)
+    Raises:
+        RuntimeError: Download, verification, or linking failed.
+    """
+    from time import monotonic
+
+    from server.external_download import ExternalDownloadError, cache_external_model
+
+    cache_dir = Path(CACHE_MOUNT)
+    cached_path = cache_dir / filename
+    started = monotonic()
+    print(f"START external {filename}", flush=True)
+    try:
+        downloaded = cache_external_model(url, cached_path, cache_dir / ".external-downloads", force=force)
+        target_path = Path(model_dir) / filename
+        link_cached_path(cached_path, target_path)
+    except (ExternalDownloadError, OSError) as error:
+        reason = str(error) if isinstance(error, ExternalDownloadError) else "cache filesystem error"
+        raise RuntimeError(f"external model {filename}: {reason}") from None
+
+    outcome = "downloaded" if downloaded else "cached"
+    print(f"DONE external {filename} {outcome} bytes={cached_path.stat().st_size} seconds={monotonic() - started:.2f}", flush=True)
     return manifest_item(cached_path, target_path, "external")
 
 
@@ -283,7 +290,6 @@ def _model_plan_summary(
             {
                 "filename": model["filename"],
                 "model_dir": model["model_dir"],
-                "url": model["url"],
             }
             for model in models_ext
         ],
@@ -359,7 +365,6 @@ def prepare_model_links(dry_run: bool = False, force: bool = False) -> dict[str,
     write_model_link_manifest(MANIFEST_PATH, links)
     summary["links"] = links
     summary["linked"] = len(links)
-    print(f"DONE prepare_models linked={len(links)} manifest={MANIFEST_PATH}", flush=True)
     return summary
 
 
@@ -388,7 +393,6 @@ image = (
         "libgl1-mesa-dev",
         "libglib2.0-0",
         "aria2",
-        "wget",
         "nginx",
     )
     .pip_install_from_requirements(str(root_dir / "requirements_comfy.txt"))
@@ -450,9 +454,13 @@ app = modal.App(name="modal-comfyui", image=image)
 )
 def prepare_models(dry_run: bool = False, force: bool = False) -> dict[str, Any]:
     cache_vol.reload()
-    summary = prepare_model_links(dry_run=dry_run, force=force)
+    try:
+        summary = prepare_model_links(dry_run=dry_run, force=force)
+    finally:
+        if not dry_run:
+            cache_vol.commit()
     if not dry_run:
-        cache_vol.commit()
+        print(f"DONE prepare_models linked={summary['linked']} manifest={MANIFEST_PATH}", flush=True)
     return summary
 
 
