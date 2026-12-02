@@ -153,8 +153,8 @@ class ComfyExecutor:
         outputs = history.get("outputs", {})
 
         for _node_id, node_output in outputs.items():
-            # Each node may have 'images' or 'gifs' (for video)
-            for key in ("images", "gifs"):
+            # Each node may have 'images', 'gifs' or 'videos' (for video)
+            for key in ("images", "gifs", "videos"):
                 for item in node_output.get(key, []):
                     declared += 1
                     filename = item["filename"]
